@@ -15,7 +15,12 @@ if exist ".tools\zig\ziglang\zig.exe" (
     set "ZIG_LOCAL_CACHE_DIR=%CD%\.tools\zig-local"
 )
 
-cargo release
+if exist ".tools\gh\bin\gh.exe" set "PATH=%CD%\.tools\gh\bin;%PATH%"
+if /i "%~1"=="--publish" (
+    cargo release --publish
+) else (
+    cargo release
+)
 set "result=%ERRORLEVEL%"
 if not "%result%"=="0" echo Release failed. See the errors above and the setup instructions in README.md.
 popd

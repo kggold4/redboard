@@ -1,6 +1,7 @@
 * text=auto
 *.cmd text eol=crlf
 *.sh text eol=lf
+tools/release/release-notes.md text eol=lf
 *.rs text eol=lf
 *.toml text eol=lf
 Cargo.lock text eol=lf

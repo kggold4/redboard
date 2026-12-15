@@ -19,7 +19,8 @@ These instructions apply to every model or coding agent working anywhere in this
 - `storage.rs` validates boards, embeds pictures and writes via a temporary file. For persisted changes, plan compatibility with existing version 1 files, update validation and add round-trip tests.
 - `recognition.rs` reads the local `handwriting.bin` weights. Keep their layout and label order in sync. Document sources, evaluation and conversion if replacing them. Keep datasets and build caches out of Git.
 - Keep Cargo.lock for this application. Avoid absolute machine-specific paths in tracked files.
-- `tools/release` packages both targets with `cargo release`. Keep the root VERSION as the release identifier. Exclude `releases/`, `target/` and local toolchains from Git.
+- `tools/release` packages both targets with `cargo release`. Keep VERSION, the app package version and Cargo.lock in sync. Exclude `releases/`, `target/` and local toolchains from Git. `src/brand.rs` supplies the window, Windows executable and Linux launcher icons.
+- Only run `cargo release --publish` with explicit authorization to publish. It pushes the branch, creates a GitHub release and tag, verifies the assets and pushes a patch version commit. Use ordinary `cargo release` for local checks.
 
 ## Checks before handoff
 

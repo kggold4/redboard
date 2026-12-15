@@ -6,7 +6,16 @@ Redboard is an offline desktop whiteboard written in Rust for Windows and Linux.
 
 ## Run a built copy
 
-Extract the release ZIP first. On Windows, open `redboard.exe`. On Linux, run `./redboard` from a graphical session. If the extractor dropped the execute permission, run `chmod +x redboard` first. You can pass one or more board paths at launch, for example `./redboard sketch.redboard notes.redboard`.
+Choose your platform under **Assets** on the [latest GitHub release](https://github.com/kggold4/redboard/releases/latest).
+
+| Platform | Download | How to run |
+| --- | --- | --- |
+| Windows x86-64 | `Redboard-<version>-windows-x86_64.zip` | Extract the ZIP and open `redboard.exe`. The executable includes the Redboard icon and version information. |
+| Linux x86-64 | `Redboard-<version>-linux-x86_64.tar.gz` | Extract the archive, open the extracted folder and run `./redboard` from an X11 or Wayland session. |
+
+On Linux, run `./install.sh` in the extracted folder to add Redboard with its icon to the applications menu. Run as your regular user. It installs or replaces `~/.local/bin/redboard`, `applications/redboard.desktop` and `icons/hicolor/256x256/apps/redboard.png`. The last two paths are relative to `$XDG_DATA_HOME`, which defaults to `~/.local/share`. Remove those three files to uninstall. The desktop launcher supplies the menu icon. A file manager may show a generic icon for a standalone Linux executable.
+
+You can pass one or more board paths at launch, for example `./redboard sketch.redboard notes.redboard`.
 
 The application bundles its fonts and handwriting model. No account, Python installation, model download or network connection is needed to draw or recognize ink.
 
@@ -64,7 +73,7 @@ Exports contain all visible content, including off-screen and locked elements, p
 
 Use a current stable [Rust toolchain](https://rustup.rs/) with Cargo. Run these commands from the repository root. The first build downloads dependencies pinned by `Cargo.lock`.
 
-The window title and **Redboard** menu show the version embedded at compile time. To change it, edit [VERSION](VERSION) with a single semantic version such as `0.1.0` or `0.2.0-rc.1` and rebuild. The executable runs without the file.
+The window title and **Redboard** menu show the version embedded from [VERSION](VERSION) at compile time. The executable runs without the file. Publishing advances the patch version automatically. For a manual version change such as `0.2.0-rc.1`, update both `VERSION` and the root package version in `Cargo.toml`, run `cargo check` to refresh `Cargo.lock`, then commit all three files.
 
 ### Create a versioned release
 
@@ -77,21 +86,34 @@ releases/0.1.0/
   redboard.exe
   redboard
   VERSION
-  Redboard-0.1.0.zip
+  Redboard-0.1.0-windows-x86_64.zip
+  Redboard-0.1.0-linux-x86_64.tar.gz
 ```
 
-The ZIP contains both executables and the version file. **Rebuilding the same version replaces its entire folder**, so save boards elsewhere. The previous folder stays in place until both builds and ZIP creation succeed. Other versions are preserved. Release builds stay local and the launchers do not commit or upload anything.
+Both archives include `VERSION`. **Rebuilding the same version replaces its entire folder**, so save boards elsewhere. The previous folder stays in place until both builds and archives succeed. Other versions are preserved. Ordinary builds stay local and leave the version unchanged.
 
 For a fresh checkout, install the native prerequisites below and the following cross-compilation tools once.
 
 - **Windows host** — Install [Zig](https://ziglang.org/download/) on PATH, then run `rustup target add x86_64-unknown-linux-gnu` and `cargo install --locked cargo-zigbuild`. The tested versions are Zig 0.13.0 and cargo-zigbuild 0.25.0. The Windows launcher also recognizes the optional project-local Rust, MinGW and Zig installations under `.tools/`.
 - **Linux host** — Install MinGW-w64 (on Debian or Ubuntu, `sudo apt install gcc-mingw-w64-x86-64`) and run `rustup target add x86_64-pc-windows-gnu`. The Linux executable uses the host's native GNU linker.
 
-For a single native build during development, `cargo build --release --locked` writes only to Cargo's `target/` directory. Use the release launcher to produce the versioned folder and ZIP.
+For a single native build during development, `cargo build --release --locked` writes only to Cargo's `target/` directory. Use the release launcher to produce the versioned folder and both downloads.
+
+### Publish a GitHub release
+
+1. Install [GitHub CLI](https://cli.github.com/) and run `gh auth login` for `github.com` with a repository account that can publish releases. The Windows launcher also recognizes a local CLI at `.tools\gh\bin\gh.exe`. For that installation, sign in once with `.\.tools\gh\bin\gh.exe auth login`. Git must also be able to push to `origin`.
+2. Review `git remote -v`, the current branch and `VERSION`. Commit the changes you want to release. Run the checks below and make sure `git status` is clean.
+3. Double-click **[Publish Release.cmd](Publish%20Release.cmd)** on Windows and confirm, or run `./build-release.sh --publish` on Linux. With the tools on PATH, `cargo release --publish` runs the same operation directly without a prompt.
+
+The publisher builds both platforms locally, pushes the current branch to its matching branch on `origin` and uses [GitHub CLI](https://cli.github.com/manual/gh_release_create) to release that exact commit as `v<version>`. Only the Windows ZIP and Linux tarball are uploaded. GitHub supplies its own source archives. Prerelease versions are marked as such.
+
+The publisher checks the tag commit, published state and both [asset SHA-256 digests](https://docs.github.com/en/rest/releases/assets). Once they match, it increments the patch number, commits only `VERSION`, `Cargo.toml` and `Cargo.lock`, then pushes the new commit. For example, tag `v0.1.0` keeps the released code and the branch moves to `0.1.1`. The board file format is independent of this version.
+
+Existing tags are never overwritten. If a publish is interrupted, check the Releases page for a draft or a published release and inspect `git status` and `git log -1` before retrying. If the release already exists, verify its downloads and finish any missing version commit or push separately.
 
 ### Windows
 
-Install Rust for x64 MSVC and the **Desktop development with C++** workload from Visual Studio Build Tools, including a Windows SDK. The GNU Rust target also works with MinGW-w64 binutils on PATH.
+Install Rust for x64 MSVC and the **Desktop development with C++** workload from Visual Studio Build Tools, including a Windows SDK. The GNU Rust target also works with MinGW-w64 GCC and binutils on PATH. The icon build uses `windres` and the GCC preprocessor on GNU, or the Windows SDK resource compiler on MSVC.
 
 ```powershell
 cargo run --locked

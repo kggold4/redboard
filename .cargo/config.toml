@@ -1,2 +1,2 @@
 [alias]
-release = "run --locked --package redboard-release"
+release = "run --locked --package redboard-release --"

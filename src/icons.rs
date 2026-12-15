@@ -1,4 +1,5 @@
 //! Small vector icons share a 24-unit coordinate system.
+use crate::brand::{self, MARK};
 use eframe::egui::*;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -37,57 +38,16 @@ pub enum Icon {
     Back,
     Next,
 }
-pub const ACCENT: Color32 = Color32::from_rgb(255, 97, 87);
+pub const ACCENT: Color32 = Color32::from_rgb(255, brand::GREEN, brand::BLUE);
 pub const TEXT: Color32 = Color32::from_rgb(239, 241, 245);
 pub const MUTED: Color32 = Color32::from_rgb(177, 181, 194);
 pub const PANEL: Color32 = Color32::from_rgb(27, 29, 34);
 pub const BORDER: Color32 = Color32::from_rgb(66, 69, 78);
 pub const HOVER: Color32 = Color32::from_rgb(53, 56, 65);
 
-const MARK: [(f32, f32); 15] = [
-    (6., 18.5),
-    (10., 6.5),
-    (7., 8.),
-    (10., 6.),
-    (13., 5.2),
-    (16., 5.3),
-    (17.5, 6.4),
-    (17.8, 7.9),
-    (16.8, 9.4),
-    (14., 11.),
-    (9., 12.3),
-    (12., 13.5),
-    (15., 16.8),
-    (17., 18.),
-    (19., 17.),
-];
-
 pub fn app_icon() -> IconData {
-    let mut rgba = Vec::with_capacity(64 * 64 * 4);
-    let points = MARK.map(|(x, y)| pos2(x, y));
-    for y in 0..64 {
-        for x in 0..64 {
-            let p = pos2(x as f32 + 0.5, y as f32 + 0.5);
-            let corner = ((p - pos2(32., 32.)).abs() - Vec2::splat(16.))
-                .max(Vec2::ZERO)
-                .length();
-            let q = (p.to_vec2() * (24. / 64.)).to_pos2();
-            let distance = points
-                .windows(2)
-                .map(|w| crate::board::segment_distance(q, w[0], w[1]))
-                .fold(f32::INFINITY, f32::min);
-            let coverage = ((1. - distance) * (64. / 24.) + 0.5).clamp(0., 1.);
-            let tint = |v: u8| (v as f32 + (255 - v) as f32 * coverage) as u8;
-            rgba.extend([
-                255,
-                tint(ACCENT.g()),
-                tint(ACCENT.b()),
-                ((16.5 - corner).clamp(0., 1.) * 255.) as u8,
-            ]);
-        }
-    }
     IconData {
-        rgba,
+        rgba: brand::rgba(64),
         width: 64,
         height: 64,
     }

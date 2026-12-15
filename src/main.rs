@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod board;
+mod brand;
 mod canvas;
 mod duck;
 mod export;
@@ -597,6 +598,7 @@ fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: ViewportBuilder::default()
             .with_title(app_title())
+            .with_app_id("redboard")
             .with_icon(icons::app_icon())
             .with_inner_size([1320., 840.])
             .with_min_inner_size([820., 610.]),
