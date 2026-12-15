@@ -22,10 +22,15 @@ impl Redboard {
             }
         });
         let visible = Rect::from_two_pos(v.world(c.min, c), v.world(c.max, c));
+        let preview = self.duck.drag_preview(d, c, self.now);
         for e in d.board.visible() {
             if !e.bounds().intersects(visible) {
                 continue;
             }
+            let offset = preview
+                .filter(|(item, _)| std::ptr::eq(*item, e))
+                .map_or(Vec2::ZERO, |(_, delta)| delta);
+            let screen = |q| screen(q) + offset;
             let brush = e.brush;
             let color = rgb(brush.color, brush.alpha());
             match &e.item {
@@ -316,6 +321,17 @@ impl Redboard {
                     ..
                 } if self.drag.is_none() && self.on_canvas(pos) => {
                     let middle = button == PointerButton::Middle;
+                    if button == PointerButton::Primary
+                        && !space
+                        && self.duck.fight_back(pos, self.now, self.canvas)
+                    {
+                        // Use the press location, before the duck moves or the active tool starts.
+                        continue;
+                    }
+                    if button == PointerButton::Primary && !hand && self.duck.poked(pos) {
+                        // Consume a poke before it can leave an accidental ink dot.
+                        continue;
+                    }
                     if middle || button == PointerButton::Primary {
                         self.start(ctx, pos, button, middle || hand);
                         ctx.request_repaint();

@@ -216,8 +216,61 @@ impl Redboard {
                     self.duck.set_enabled(enabled, self.now);
                 }
                 ui.checkbox(&mut self.duck.mess, "Move and erase drawings");
-                hint(ui, "The duck naps or runs off the board. It runs back in after 1–150 seconds and may chase your pointer or erase a drawing.");
-                hint(ui, "Lock layers to protect them. Undo with Ctrl+Z.");
+                ui.separator();
+                ui.scope(|ui| {
+                    ui.spacing_mut().item_spacing.y = 1.;
+                    ui.spacing_mut().interact_size.y = 22.;
+                    ui.spacing_mut().slider_width = ui.available_width();
+                    ui.visuals_mut().selection.bg_fill = ACCENT;
+
+                    let label = ui.label("Activity");
+                    let mut level = self.duck.intensity();
+                    let slider = ui
+                        .add(
+                            Slider::new(&mut level, 0..=100)
+                                .show_value(false)
+                                .trailing_fill(true),
+                        )
+                        .labelled_by(label.id);
+                    if slider.changed() {
+                        self.duck.set_intensity(level);
+                    }
+                    ui.painter().text(
+                        pos2(slider.rect.right(), label.rect.center().y),
+                        Align2::RIGHT_CENTER,
+                        format!("{level}%"),
+                        FontId::proportional(14.),
+                        ACCENT,
+                    );
+                    ui.horizontal(|ui| {
+                        hint(ui, "Low");
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            hint(ui, "High");
+                        });
+                        ui.painter().text(
+                            pos2(slider.rect.center().x, ui.min_rect().center().y),
+                            Align2::CENTER_CENTER,
+                            format!("1–{} seconds away", self.duck.max_away_seconds()),
+                            FontId::proportional(13.),
+                            TEXT,
+                        );
+                    });
+                });
+                if self.duck.intensity() == 100 {
+                    hint(
+                        ui,
+                        "At maximum activity, a chase lasts until you click the duck or leave the canvas.",
+                    );
+                } else {
+                    hint(
+                        ui,
+                        "Slide right for longer chases and more pranks. Click the duck to fight back.",
+                    );
+                }
+                hint(
+                    ui,
+                    "Hover over the duck to wake it or rescue a drawing. Undo a prank with Ctrl+Z.",
+                );
             }
             Panel::Help => {
                 let shortcuts = [

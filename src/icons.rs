@@ -194,7 +194,7 @@ pub fn icon(p: &Painter, c: Pos2, i: Icon, w: f32, color: Color32) {
                 line(&[(3., a), (21., a)]);
             }
         }
-        Duck => duck(p, c, w * 1.16, 1., 0., false, false),
+        Duck => duck(p, c, w * 1.16, 1., 0., DuckFace::Calm),
         Minus | Plus => {
             line(&[(5., 12.), (19., 12.)]);
             if i == Plus {
@@ -317,17 +317,39 @@ pub fn icon(p: &Painter, c: Pos2, i: Icon, w: f32, color: Color32) {
     }
 }
 
-pub fn duck(p: &Painter, c: Pos2, w: f32, dir: f32, t: f32, attack: bool, asleep: bool) {
+#[derive(Clone, Copy, PartialEq)]
+pub enum DuckFace {
+    Calm,
+    Sleeping,
+    Furious,
+    Focused,
+    Biting,
+    Sly,
+    Pulling,
+    Smug,
+    Alarmed,
+}
+
+pub fn duck(p: &Painter, c: Pos2, w: f32, dir: f32, t: f32, face: DuckFace) {
+    use DuckFace::*;
     let q = |x: f32, y: f32| c + vec2((x - 12.) * dir, y - 12.) * (w / 24.);
     let fill = |x: f32, y: f32, a: f32, b: f32, col| {
         p.add(Shape::ellipse_filled(q(x, y), vec2(a, b) * (w / 24.), col));
     };
     let gold = Color32::from_rgb(255, 207, 58);
     let beak = Color32::from_rgb(255, 132, 47);
+    let eye = Color32::from_rgb(49, 38, 30);
+    let line = |points: &[(f32, f32)], color| {
+        p.add(Shape::line(
+            points.iter().map(|&(x, y)| q(x, y)).collect(),
+            Stroke::new(w / 30., color),
+        ));
+    };
     if w > 30. {
         fill(11., 21., 8., 1.2, Color32::from_black_alpha(42));
-        fill(9. + t.sin(), 20., 2., 1., beak);
-        fill(14. - t.sin(), 20., 2., 1., beak);
+        let step = if face == Sleeping { 0. } else { 1.6 * t.sin() };
+        fill(9. + step, 20., 2., 1., beak);
+        fill(14. - step, 20., 2., 1., beak);
     }
     p.add(Shape::convex_polygon(
         vec![q(2., 10.), q(4., 17.), q(11., 13.)],
@@ -335,27 +357,82 @@ pub fn duck(p: &Painter, c: Pos2, w: f32, dir: f32, t: f32, attack: bool, asleep
         Stroke::NONE,
     ));
     fill(10.5, 14.8, 8., 5.2, gold);
-    fill(15.7, 9.3, 5.3, 5.5, gold);
     fill(
-        9.5,
-        14.9 + t.sin() * 0.6,
-        4.8,
-        2.8,
-        Color32::from_rgb(255, 231, 115),
+        15.7,
+        9.3,
+        5.3,
+        5.5,
+        if face == Furious {
+            Color32::from_rgb(255, 165, 44)
+        } else {
+            gold
+        },
     );
-    let eye = Color32::from_rgb(49, 38, 30);
-    if asleep {
-        p.add(Shape::line(
-            vec![q(16.7, 8.5), q(18., 9.1), q(19.3, 8.5)],
-            Stroke::new(w / 32., eye),
-        ));
-    } else {
-        fill(18., 8.5, 0.96, 1.18, eye);
+    let flap = match face {
+        Furious | Alarmed => 2.8 * t.sin() - 2.,
+        Sleeping => 0.3 * (t * 0.16).sin(),
+        _ => t.sin() * 0.6,
+    };
+    fill(9.5, 14.9 + flap, 4.8, 2.8, Color32::from_rgb(255, 231, 115));
+    match face {
+        Sleeping => line(&[(16.5, 8.4), (18., 9.1), (19.5, 8.4)], eye),
+        Smug => {
+            line(&[(16.5, 9.), (18., 7.7), (19.5, 9.)], eye);
+            for (x, y) in [(6., 5. + t.sin()), (21., 1.5 - t.sin())] {
+                line(&[(x - 1.5, y), (x + 1.5, y)], Color32::WHITE);
+                line(&[(x, y - 1.5), (x, y + 1.5)], Color32::WHITE);
+            }
+        }
+        Pulling => line(&[(16.5, 7.), (19.3, 8.8), (16.5, 9.8)], eye),
+        Sly => {
+            fill(17.6, 8.6, 1., 0.8, eye);
+            line(&[(15.8, 7.4), (19.9, 8.)], eye);
+        }
+        Alarmed => {
+            fill(18., 8.5, 1.9, 2.1, Color32::WHITE);
+            fill(18.3, 8.5, 0.9, 1.2, eye);
+        }
+        _ => fill(18., 8.5, 0.96, 1.18, eye),
     }
-    fill(15.4, 11., 1.3, 0.75, Color32::from_rgb(255, 163, 75));
-    fill(21., 10., 2.9, 1.2, beak);
-    if attack {
+    if matches!(face, Alarmed | Pulling) {
+        let y = 7. + 1.5 * t.sin();
+        fill(10., y, 0.95, 1.4, Color32::from_rgb(96, 211, 255));
+        fill(9.8, y - 0.4, 0.35, 0.5, Color32::WHITE);
+    }
+    if matches!(face, Furious | Focused | Biting) {
+        line(&[(15.7, 5.8), (19.9, 7.9)], eye);
+    }
+    if face == Furious {
+        // Four corners of a throbbing comic anger mark.
+        let s = 1. + 0.18 * t.sin();
+        for (x, y) in [(-s, -s), (-s, s), (s, -s), (s, s)] {
+            line(
+                &[
+                    (9. + x * 2.6, 3. + y * 0.6),
+                    (9. + x, 3. + y),
+                    (9. + x * 0.6, 3. + y * 2.6),
+                ],
+                ACCENT,
+            );
+        }
+    }
+    fill(
+        15.4,
+        11.,
+        1.4,
+        0.85,
+        if face == Furious {
+            ACCENT
+        } else {
+            Color32::from_rgb(255, 163, 75)
+        },
+    );
+    if matches!(face, Biting | Furious) {
+        fill(20.8, 11.3, 2.6, 1.5, Color32::from_rgb(116, 46, 34));
         fill(21., 12.6, 2.7, 0.9, beak);
-        p.line_segment([q(16., 6.2), q(19., 7.3)], Stroke::new(w / 28., PANEL));
+    }
+    fill(21., 10., 2.9, 1.2, beak);
+    if matches!(face, Sly | Smug) {
+        line(&[(18.8, 9.8), (20., 10.9), (22.6, 10.7)], eye);
     }
 }

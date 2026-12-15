@@ -6,7 +6,7 @@ Redboard is an offline desktop whiteboard written in Rust for Windows and Linux.
 
 | [Live handwriting](#handwriting) | [Duck mode](#duck-mode) |
 | :---: | :---: |
-| ![Handwritten block letters spelling HELLO turn into editable text after a short pause](docs/handwriting.gif) | ![A duck chases the pointer, bumps a star, runs past the right edge and comes back](docs/duck.gif) |
+| ![Handwritten block letters spelling HELLO turn into editable text after a short pause](docs/handwriting.gif) | ![The pointer wakes a sleeping duck. It gives chase, runs off, then returns to drag a star away.](docs/duck.gif) |
 
 [View a still image of the default board](docs/redboard.png).
 
@@ -40,9 +40,19 @@ The application bundles its fonts and handwriting model. No account, Python inst
 
 ## Duck mode
 
-Click the duck and select **Release the duck**. It wanders and occasionally chases your pointer for a few seconds. When it takes a break, it either naps for 5–9 seconds or runs off the nearer side of the board. Once it’s fully out of sight, it waits **1–150 seconds** before running back in from the same side.
+Click the duck icon, select **Release the duck** and adjust **Activity**. The slider starts at 0%, which keeps the original pace. Slide right for more frequent attacks, shorter naps and more pranks.
 
-With **Move and erase drawings** enabled, the duck can nudge one object during a chase. Sometimes it ignores the pointer, walks over to a drawing and erases it. It always takes a break after a chase or an erasing trip. Lock important layers or turn off **Move and erase drawings** for a harmless companion. Press **Ctrl+Z** to undo a duck edit. Switching tabs turns the duck off.
+| Activity | Time off screen | Chase length | Drawings dragged or erased in a row |
+| --- | --- | --- | --- |
+| 0% | 1–150 seconds | 2.5–4.5 seconds | Up to 1 |
+| 50% | 1–90 seconds | 6.25–11.25 seconds | Up to 2 |
+| 100% | 1–30 seconds | Until you click the duck or leave the canvas | Up to 3 |
+
+- **Fight back.** Click the duck during a chase to send it running off the nearest side. If you simply dodge it, it may come back for a rematch.
+- **Wake it up.** Hover over a sleeping duck. It stamps its feet, yells “HEY!” and either bolts or charges. Click it while it’s protesting to guarantee a chase.
+- **Catch a thief.** With **Move and erase drawings** enabled, the duck can bump an object during a chase or set off to drag or erase drawings. Hover over the duck while it says “Mine!” to rescue a drawing. **Ctrl+Z** undoes one completed prank at a time.
+
+Lock important layers or turn off **Move and erase drawings** to keep your work safe at any activity level. Switching tabs turns the duck off. The slider keeps its setting until you quit Redboard.
 
 ## Handwriting
 

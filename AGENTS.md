@@ -21,6 +21,7 @@ These instructions apply to every model or coding agent working anywhere in this
 - Keep Cargo.lock for this application. Avoid absolute machine-specific paths in tracked files.
 - `tools/release` packages both targets with `cargo release`. Keep VERSION, the app package version and Cargo.lock in sync. Exclude `releases/`, `target/` and local toolchains from Git. `src/brand.rs` supplies the window, Windows executable and Linux launcher icons.
 - Only run `cargo release --publish` with explicit authorization to publish. It pushes the branch, creates a GitHub release and tag, verifies the assets and pushes a patch version commit. Use ordinary `cargo release` for local checks.
+- When the user instructs you to **deploy** Redboard, that is explicit authorization to commit the relevant changes and publish a new release. Check the branch, origin and version, refresh `tools/release/release-notes.md`, run the checks below and use `cargo release --publish`. Verify the tag, both downloads and the next patch commit on the remote. If interrupted, check GitHub before resuming so an existing release is never duplicated.
 
 ## Checks before handoff
 
