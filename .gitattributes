@@ -8,3 +8,4 @@ Cargo.lock text eol=lf
 VERSION text eol=lf
 *.bin binary
 *.png binary
+*.gif binary

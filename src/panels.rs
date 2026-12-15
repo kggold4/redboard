@@ -216,7 +216,7 @@ impl Redboard {
                     self.duck.set_enabled(enabled, self.now);
                 }
                 ui.checkbox(&mut self.duck.mess, "Move and erase drawings");
-                hint(ui, "The duck takes naps and disappears for a while. It may come back to chase your pointer or erase one drawing.");
+                hint(ui, "The duck naps or runs off the board. It runs back in after 1–150 seconds and may chase your pointer or erase a drawing.");
                 hint(ui, "Lock layers to protect them. Undo with Ctrl+Z.");
             }
             Panel::Help => {

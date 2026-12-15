@@ -2,7 +2,13 @@
 
 Redboard is an offline desktop whiteboard written in Rust for Windows and Linux. Open it and start drawing with a white pen on a dark grey grid. Each tab has its own canvas, layers, brush presets and undo history.
 
-![Redboard showing the default canvas, tools, color palette and export control](docs/redboard.png)
+![Sketching a hiking route with colored pens and the circle tool on Redboard’s dotted canvas](docs/sketch.gif)
+
+| [Live handwriting](#handwriting) | [Duck mode](#duck-mode) |
+| :---: | :---: |
+| ![Handwritten block letters spelling HELLO turn into editable text after a short pause](docs/handwriting.gif) | ![A duck chases the pointer, bumps a star, runs past the right edge and comes back](docs/duck.gif) |
+
+[View a still image of the default board](docs/redboard.png).
 
 ## Run a built copy
 
@@ -32,7 +38,9 @@ The application bundles its fonts and handwriting model. No account, Python inst
 
 **Eraser** removes entire objects touched by its circular cursor across visible, unlocked layers. Use the bottom settings to adjust its diameter. One drag is one undo step.
 
-**Duck mode** is optional. Click the duck and select **Release the duck**. It wanders, occasionally chases your pointer for a few seconds, and takes breaks. It may nap with its eyes closed for 5–9 seconds or disappear for 7–14 seconds and return from a side of the canvas.
+## Duck mode
+
+Click the duck and select **Release the duck**. It wanders and occasionally chases your pointer for a few seconds. When it takes a break, it either naps for 5–9 seconds or runs off the nearer side of the board. Once it’s fully out of sight, it waits **1–150 seconds** before running back in from the same side.
 
 With **Move and erase drawings** enabled, the duck can nudge one object during a chase. Sometimes it ignores the pointer, walks over to a drawing and erases it. It always takes a break after a chase or an erasing trip. Lock important layers or turn off **Move and erase drawings** for a harmless companion. Press **Ctrl+Z** to undo a duck edit. Switching tabs turns the duck off.
 
@@ -107,7 +115,7 @@ For a single native build during development, `cargo build --release --locked` w
 
 The publisher builds both platforms locally, pushes the current branch to its matching branch on `origin` and uses [GitHub CLI](https://cli.github.com/manual/gh_release_create) to release that exact commit as `v<version>`. Only the Windows ZIP and Linux tarball are uploaded. GitHub supplies its own source archives. Prerelease versions are marked as such.
 
-The publisher checks the tag commit, published state and both [asset SHA-256 digests](https://docs.github.com/en/rest/releases/assets). Once they match, it increments the patch number, commits only `VERSION`, `Cargo.toml` and `Cargo.lock`, then pushes the new commit. For example, tag `v0.1.0` keeps the released code and the branch moves to `0.1.1`. The board file format is independent of this version.
+The publisher checks the tag commit, published state and both [asset SHA-256 digests](https://docs.github.com/en/rest/releases/assets). Once they match, it increments the patch number, commits only `VERSION`, `Cargo.toml` and `Cargo.lock`, then pushes the new commit. For example, the commit tagged `v0.1.0` contains `0.1.0` in `VERSION`. The branch then moves to `0.1.1` and stays untagged until the next release. The board file format is independent of this version.
 
 Existing tags are never overwritten. If a publish is interrupted, check the Releases page for a draft or a published release and inspect `git status` and `git log -1` before retrying. If the release already exists, verify its downloads and finish any missing version commit or push separately.
 

@@ -1,5 +1,5 @@
 use super::*;
-use duck::Activity;
+use duck::{Activity, Side};
 use std::fs;
 fn element(item: Item) -> Arc<Element> {
     Arc::new(Element {
@@ -204,6 +204,7 @@ struct Harness {
     ctx: Context,
     app: Redboard,
     t: f64,
+    size: Vec2,
 }
 impl Harness {
     fn new() -> Self {
@@ -214,6 +215,7 @@ impl Harness {
                 ..Default::default()
             },
             t: 0.,
+            size: vec2(1320., 840.),
         };
         setup(&h.ctx);
         h.frame(vec![]);
@@ -231,7 +233,7 @@ impl Harness {
         let input = RawInput {
             modifiers,
             time: Some(self.t),
-            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1320., 840.))),
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, self.size)),
             events,
             ..Default::default()
         };
@@ -395,15 +397,15 @@ fn ui_duck_mischief_is_optional_and_reversible() {
     assert_eq!(h.app.doc().board, before, "only one nudge per chase");
     h.t = h.app.duck.until;
     h.frame(vec![]);
-    assert!(matches!(
-        h.app.duck.activity,
-        Activity::Rest | Activity::Away
-    ));
-    assert!(h.app.duck.until - h.t >= 5.);
+    match h.app.duck.activity {
+        Activity::Rest => assert!((5.0..=9.0).contains(&(h.app.duck.until - h.t))),
+        Activity::Leaving(_) => assert!(h.app.canvas.contains(h.app.duck.pos)),
+        _ => panic!("a chase must end with a nap or a run off the board"),
+    }
 }
 
 #[test]
-fn duck_breaks_ignore_the_mouse_and_return_after_the_timer() {
+fn duck_naps_ignore_the_pointer() {
     let mut h = Harness::new();
     let center = h.app.canvas.center();
     h.app.doc_mut().board.layers[0]
@@ -411,25 +413,89 @@ fn duck_breaks_ignore_the_mouse_and_return_after_the_timer() {
         .push(ink(&[(0., 0.)]));
     let before = h.app.doc().board.clone();
     h.app.duck.set_enabled(true, h.t);
-    for activity in [Activity::Rest, Activity::Away] {
-        h.app.duck.pos = center;
-        h.app.duck.begin(activity, h.t, 6.);
-        h.t += 5.;
-        h.frame(vec![Event::PointerMoved(center + vec2(140., 0.))]);
-        assert_eq!(h.app.duck.pos, center);
-        assert_eq!(h.app.duck.velocity, Vec2::ZERO);
-        assert_eq!(h.app.doc().board, before);
-    }
+    h.app.duck.pos = center;
+    h.app.duck.begin(Activity::Rest, h.t, 6.);
+    h.t += 5.;
+    h.frame(vec![Event::PointerMoved(center + vec2(140., 0.))]);
+    assert_eq!(h.app.duck.pos, center);
+    assert_eq!(h.app.duck.velocity, Vec2::ZERO);
+    assert_eq!(h.app.doc().board, before);
     h.t = h.app.duck.until;
     h.frame(vec![]);
-    assert!(!matches!(
-        h.app.duck.activity,
-        Activity::Rest | Activity::Away
-    ));
-    assert!(h.app.duck.pos.distance(center) > 500.);
+    assert!(!matches!(h.app.duck.activity, Activity::Rest));
     h.app.duck.set_enabled(false, h.t);
     h.app.duck.set_enabled(true, h.t);
     assert!(matches!(h.app.duck.activity, Activity::Wander(_)));
+}
+
+#[test]
+fn duck_runs_completely_out_before_waiting_and_back_in_without_edits() {
+    for (side, sign) in [(Side::Left, -1.), (Side::Right, 1.)] {
+        let mut h = Harness::new();
+        let canvas = h.app.canvas;
+        let center = canvas.center();
+        h.app.doc_mut().board.layers[0]
+            .elements
+            .push(ink(&[(-600., 0.), (600., 0.)]));
+        let before = h.app.doc().board.clone();
+        h.app.duck.set_enabled(true, h.t);
+        h.app.duck.pos = center;
+        h.app
+            .duck
+            .begin(Activity::Leaving(side), h.t, f64::INFINITY);
+        let mut partial = false;
+        for _ in 0..200 {
+            let x = h.app.duck.pos.x;
+            h.frame(vec![Event::PointerMoved(center)]);
+            let step = (h.app.duck.pos.x - x) * sign;
+            assert!(step > 0. && step <= 22.51, "outgoing step {step}");
+            let past_edge = (h.app.duck.pos.x - center.x) * sign - canvas.width() / 2.;
+            partial |= (0.0..20.).contains(&past_edge);
+            if matches!(h.app.duck.activity, Activity::Away(_)) {
+                assert!(past_edge >= 26.);
+                break;
+            }
+        }
+        assert!(partial, "the duck must cross the edge gradually");
+        assert!(matches!(h.app.duck.activity, Activity::Away(s) if s == side));
+        assert!((h.t + 1.0..=h.t + 150.0).contains(&h.app.duck.until));
+        let offscreen = h.app.duck.pos;
+        h.t = h.app.duck.until - 0.05;
+        h.frame(vec![Event::PointerMoved(center)]);
+        assert_eq!(h.app.duck.pos, offscreen);
+        assert_eq!(h.app.duck.velocity, Vec2::ZERO);
+        assert_eq!(h.app.doc().board, before);
+
+        h.size = vec2(1000., 660.);
+        h.t = h.app.duck.until;
+        h.frame(vec![]);
+        let canvas = h.app.canvas;
+        assert!(matches!(h.app.duck.activity, Activity::Returning(s) if s == side));
+        assert!(!canvas.contains(h.app.duck.pos));
+        let past_edge = (h.app.duck.pos.x - canvas.center().x) * sign - canvas.width() / 2.;
+        assert!((0.0..32.).contains(&past_edge));
+        for _ in 0..60 {
+            let x = h.app.duck.pos.x;
+            h.frame(vec![]);
+            let step = (x - h.app.duck.pos.x) * sign;
+            assert!(step > 0. && step <= 14.51, "incoming step {step}");
+            if canvas.shrink(80.).contains(h.app.duck.pos) {
+                break;
+            }
+        }
+        assert!(canvas.shrink(80.).contains(h.app.duck.pos));
+        assert_eq!(h.app.doc().board, before);
+        for _ in 0..10 {
+            h.frame(vec![]);
+            if !matches!(h.app.duck.activity, Activity::Returning(_)) {
+                break;
+            }
+        }
+        assert!(matches!(
+            h.app.duck.activity,
+            Activity::Chase { .. } | Activity::Erase { .. } | Activity::Wander(_)
+        ));
+    }
 }
 
 #[test]
@@ -468,7 +534,7 @@ fn duck_approaches_one_drawing_ignoring_pointer_and_protected_layers() {
     assert_eq!(h.app.doc().board.layers[1..], before.layers[1..]);
     assert!(matches!(
         h.app.duck.activity,
-        Activity::Rest | Activity::Away
+        Activity::Rest | Activity::Leaving(_)
     ));
     h.app.history(true);
     assert_eq!(h.app.doc().board, before);
@@ -494,7 +560,7 @@ fn duck_abandons_an_erase_if_the_target_changes_or_edits_are_disabled() {
         h.frame(vec![]);
         assert!(matches!(
             h.app.duck.activity,
-            Activity::Rest | Activity::Away
+            Activity::Rest | Activity::Leaving(_)
         ));
         assert_eq!(h.app.doc().board.visible().count(), 1);
     }

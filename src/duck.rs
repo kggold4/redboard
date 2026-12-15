@@ -1,9 +1,28 @@
 use super::*;
 
+const MARGIN: f32 = 32.; // Past the bill, tail and shadow of the 52-point duck.
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Side {
+    Left,
+    Right,
+}
+
+impl Side {
+    fn outside(self, canvas: Rect) -> f32 {
+        match self {
+            Self::Left => canvas.left() - MARGIN,
+            Self::Right => canvas.right() + MARGIN,
+        }
+    }
+}
+
 pub(super) enum Activity {
     Wander(Pos2),
     Rest,
-    Away,
+    Leaving(Side),
+    Away(Side),
+    Returning(Side),
     Chase {
         nudged: bool,
     },
@@ -51,11 +70,74 @@ impl Pet {
         self.velocity = Vec2::ZERO;
     }
 
-    fn take_break(&mut self, now: f64) {
+    fn take_break(&mut self, now: f64, canvas: Rect) {
         if fastrand::bool() {
             self.begin(Activity::Rest, now, 5. + 4. * fastrand::f64());
         } else {
-            self.begin(Activity::Away, now, 7. + 7. * fastrand::f64());
+            let side = if self.pos.x < canvas.center().x {
+                Side::Left
+            } else {
+                Side::Right
+            };
+            // Finish the run by distance, even if a frame was delayed.
+            self.begin(Activity::Leaving(side), now, f64::INFINITY);
+        }
+    }
+
+    fn animate_break(&mut self, ctx: &Context, p: &Painter, canvas: Rect, now: f64, dt: f32) {
+        let age = (now - self.started) as f32;
+        if matches!(self.activity, Activity::Rest) {
+            self.pos = canvas.shrink(MARGIN).clamp(self.pos);
+            let pos = self.pos + vec2(0., (age * 2.5).sin() * 1.2);
+            icons::duck(p, pos, 52., 1., 0., false, true);
+            p.text(
+                pos - vec2(0., 32.),
+                Align2::CENTER_CENTER,
+                "Zzz",
+                FontId::proportional(14.),
+                icons::MUTED,
+            );
+            ctx.request_repaint_after(Duration::from_millis(100));
+            return;
+        }
+
+        if let Activity::Leaving(side) | Activity::Returning(side) = self.activity {
+            self.cross_edge(side, canvas, now, dt);
+        }
+        if matches!(self.activity, Activity::Away(_)) {
+            ctx.request_repaint_after(Duration::from_secs_f64(self.until - now));
+            return;
+        }
+        let stride = age * 24.;
+        let pos = self.pos - vec2(0., stride.sin().abs() * 5.);
+        icons::duck(p, pos, 52., self.velocity.x.signum(), stride, false, false);
+        ctx.request_repaint_after(Duration::from_millis(16));
+    }
+
+    fn cross_edge(&mut self, side: Side, canvas: Rect, now: f64, dt: f32) {
+        let leaving = matches!(self.activity, Activity::Leaving(_));
+        let outside = side.outside(canvas);
+        let inward = if side == Side::Left { 1. } else { -1. };
+        let goal = if leaving {
+            outside
+        } else {
+            outside + inward * (MARGIN + 96.)
+        };
+        let distance = goal - self.pos.x;
+        let speed = if leaving { 450. } else { 290. };
+        self.velocity = vec2(distance.signum() * speed, 0.);
+        self.pos.y = canvas.shrink(MARGIN).clamp(self.pos).y;
+        if distance.abs() > speed * dt {
+            self.pos += self.velocity * dt;
+        } else {
+            self.pos.x = goal;
+            if leaving {
+                // Start the absence only when the entire sprite has cleared the canvas.
+                self.begin(Activity::Away(side), now, fastrand::u32(1..=150) as f64);
+            } else {
+                // Pick the next activity on the next frame, once fully inside.
+                self.until = now;
+            }
         }
     }
 }
@@ -104,16 +186,15 @@ impl Redboard {
     fn next_activity(&mut self, area: Rect, pointer: Option<Pos2>, can_edit: bool) {
         match self.duck.activity {
             Activity::Chase { .. } | Activity::Erase { .. } => {
-                self.duck.take_break(self.now);
+                self.duck.take_break(self.now, self.canvas);
                 return;
             }
-            Activity::Away => {
-                let x = if fastrand::bool() {
-                    area.left()
-                } else {
-                    area.right()
-                };
-                self.duck.pos = pos2(x, area.top() + area.height() * fastrand::f32());
+            Activity::Away(side) => {
+                // The window may have been resized during the absence.
+                self.duck.pos.x = side.outside(self.canvas);
+                self.duck
+                    .begin(Activity::Returning(side), self.now, f64::INFINITY);
+                return;
             }
             _ => {}
         }
@@ -131,7 +212,7 @@ impl Redboard {
                 2.5 + 2. * fastrand::f64(),
             );
         } else if matches!(self.duck.activity, Activity::Wander(_)) {
-            self.duck.take_break(self.now);
+            self.duck.take_break(self.now, self.canvas);
         } else {
             let goal = pos2(fastrand::f32(), fastrand::f32());
             self.duck
@@ -139,8 +220,45 @@ impl Redboard {
         }
     }
 
+    fn duck_target(
+        &self,
+        area: Rect,
+        pointer: Option<Pos2>,
+        can_edit: bool,
+    ) -> Option<(Pos2, f32)> {
+        match &self.duck.activity {
+            Activity::Wander(fraction) => Some((area.min + area.size() * fraction.to_vec2(), 95.)),
+            Activity::Chase { .. } => {
+                let mouse = pointer?;
+                let distance = mouse.distance(self.duck.pos);
+                let speed = if distance < 130. {
+                    335.
+                } else {
+                    (distance * 0.85).clamp(210., 620.)
+                };
+                Some((mouse, speed))
+            }
+            Activity::Erase {
+                index: (l, i),
+                object,
+                point,
+            } if can_edit => {
+                let d = self.doc();
+                let layer = d.board.layers.get(*l)?;
+                let current = layer.elements.get(*i)?;
+                let screen = d.view.screen(*point, self.canvas);
+                (layer.editable()
+                    && Arc::ptr_eq(current, object)
+                    && area.contains(screen)
+                    && self.on_canvas(screen))
+                .then_some((screen, 225.))
+            }
+            _ => None,
+        }
+    }
+
     pub fn animate(&mut self, ctx: &Context, p: &Painter) {
-        let area = self.canvas.shrink(32.);
+        let area = self.canvas.shrink(MARGIN);
         let pointer = ctx.pointer_hover_pos().filter(|&pt| self.on_canvas(pt));
         let can_edit = self.duck.mess
             && self.drag.is_none()
@@ -153,71 +271,24 @@ impl Redboard {
             self.next_activity(area, pointer, can_edit);
         }
 
+        let dt = ctx.input(|i| i.stable_dt).clamp(0., 0.05);
+        let Some((target, speed)) = self.duck_target(area, pointer, can_edit) else {
+            // A canceled chase or erase must still paint the first frame of the break.
+            if matches!(
+                self.duck.activity,
+                Activity::Chase { .. } | Activity::Erase { .. }
+            ) {
+                self.duck.take_break(self.now, self.canvas);
+            }
+            self.duck.animate_break(ctx, p, self.canvas, self.now, dt);
+            return;
+        };
+
         let d = &mut self.docs[self.active];
         let duck = &mut self.duck;
         let age = (self.now - duck.started) as f32;
         duck.pos = area.clamp(duck.pos);
-        let (target, speed): (Pos2, f32) = match &duck.activity {
-            Activity::Away => {
-                ctx.request_repaint_after(Duration::from_secs_f64(duck.until - self.now));
-                return;
-            }
-            Activity::Rest => {
-                let pos = duck.pos + vec2(0., (age * 2.5).sin() * 1.2);
-                icons::duck(p, pos, 52., 1., 0., false, true);
-                p.text(
-                    pos - vec2(0., 32.),
-                    Align2::CENTER_CENTER,
-                    "Zzz",
-                    FontId::proportional(14.),
-                    icons::MUTED,
-                );
-                ctx.request_repaint_after(Duration::from_millis(100));
-                return;
-            }
-            Activity::Wander(fraction) => (area.min + area.size() * fraction.to_vec2(), 95.),
-            Activity::Chase { .. } => {
-                let Some(mouse) = pointer else {
-                    duck.take_break(self.now);
-                    ctx.request_repaint();
-                    return;
-                };
-                (
-                    mouse,
-                    if mouse.distance(duck.pos) < 130. {
-                        335.
-                    } else {
-                        (mouse.distance(duck.pos) * 0.85).clamp(210., 620.)
-                    },
-                )
-            }
-            Activity::Erase {
-                index: (l, i),
-                object,
-                point,
-            } => {
-                let screen = d.view.screen(*point, self.canvas);
-                let valid = d
-                    .board
-                    .layers
-                    .get(*l)
-                    .filter(|l| l.editable())
-                    .and_then(|l| l.elements.get(*i))
-                    .is_some_and(|e| Arc::ptr_eq(e, object));
-                if !can_edit
-                    || !valid
-                    || !area.contains(screen)
-                    || self.blocked.iter().any(|r| r.contains(screen))
-                {
-                    duck.take_break(self.now);
-                    ctx.request_repaint();
-                    return;
-                }
-                (screen, 225.)
-            }
-        };
 
-        let dt = ctx.input(|i| i.stable_dt).min(0.05);
         let delta = target - duck.pos;
         let chasing = matches!(duck.activity, Activity::Chase { .. });
         let wanted = delta.normalized()
@@ -261,7 +332,7 @@ impl Redboard {
                 d.selected = None;
                 d.board.layers[*l].elements.remove(*i);
                 d.record(before);
-                duck.take_break(self.now);
+                duck.take_break(self.now, self.canvas);
             }
             Activity::Chase { nudged } if can_edit && !*nudged => {
                 let v = d.view;
