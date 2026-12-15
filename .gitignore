@@ -1,0 +1,30 @@
+# Cargo output, packaged builds and local toolchains
+/target/
+/releases/
+/.tools/
+/.zig-cache/
+*.exe
+*.pdb
+*.dll
+*.so
+*.rlib
+
+# Local whiteboards, autosave remnants and development data
+*.redboard
+.redboard-*.tmp
+/datasets/
+*.npz
+*.log
+
+# Local configuration, editor and OS files
+.env
+.env.*
+!.env.example
+/.idea/
+/.vscode/
+/.vs/
+*.swp
+*~
+.DS_Store
+Thumbs.db
+Desktop.ini

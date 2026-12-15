@@ -1,0 +1,9 @@
+* text=auto
+*.cmd text eol=crlf
+*.sh text eol=lf
+*.rs text eol=lf
+*.toml text eol=lf
+Cargo.lock text eol=lf
+VERSION text eol=lf
+*.bin binary
+*.png binary
